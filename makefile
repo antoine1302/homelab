@@ -29,23 +29,23 @@ key: $(LAB_KEY)
 
 ## terraform init
 init:
-	$(TF) init
+	@$(TF) init
 
 ## Format the Terraform code
 fmt:
-	$(TF) fmt
+	@$(TF) fmt
 
 ## Validate the Terraform code
 validate: init
-	$(TF) validate
+	@$(TF) validate
 
 ## Show what Terraform would change
 plan: key init
-	$(TF) plan $(TF_VARS)
+	@$(TF) plan $(TF_VARS)
 
 ## Create the network, VMs and certificates (terraform apply)
 infra: key init
-	$(TF) apply -auto-approve $(TF_VARS)
+	@$(TF) apply -auto-approve $(TF_VARS)
 
 # --- Ansible -----------------------------------------------------------------
 
@@ -75,7 +75,7 @@ ssh:
 ## Destroy the VMs, then remove the generated files
 destroy: key 
 	$(TF) destroy -auto-approve $(TF_VARS)
-	$(MAKE) clean
+	@$(MAKE) clean
 
 ## Remove generated files: inventory, certificates, secrets, SSH key
 clean: 
