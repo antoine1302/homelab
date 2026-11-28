@@ -1,0 +1,14 @@
+network:
+  version: 2
+  ethernets:
+    nic0:
+      match:
+        name: "en*"
+      addresses:
+        - ${ip}/${prefix_len}
+      routes:
+        - to: default
+          via: ${gateway}
+      nameservers:
+        addresses: [${gateway}]
+        search: [${domain}]
