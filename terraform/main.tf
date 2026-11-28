@@ -1,7 +1,7 @@
 locals {
 
-  gateway = cidrhost(var.network_cidr, 1)
-  prefix_len  = split("/", var.network_cidr)[1]
+  gateway    = cidrhost(var.network_cidr, 1)
+  prefix_len = split("/", var.network_cidr)[1]
 
   gitlab_fqdn  = "gitlab.${var.domain}"
   grafana_fqdn = "grafana.${var.domain}"
@@ -34,7 +34,7 @@ locals {
     }
 
     "k3s-agent-02" = {
-      ip        = cidrhost(var.network_cidr, 12)
+      ip        = cidrhost(var.network_cidr, 13)
       fqdn      = "k3s-agent-02.${var.domain}"
       vcpus     = var.k3s_vcpus
       memory_mb = var.k3s_memory_mb
@@ -52,7 +52,7 @@ resource "libvirt_network" "homelab" {
   autostart = true
 
   ips = [
-    { address = cidrhost(var.network_cidr, 0), netmask = cidrnetmask(var.network_cidr) }
+    { address = cidrhost(var.network_cidr, 1), netmask = cidrnetmask(var.network_cidr) }
   ]
 
   forward = {
@@ -146,7 +146,7 @@ resource "libvirt_cloudinit_disk" "init" {
 
   meta_data = templatefile("${path.module}/cloud-init/meta-data.yaml.tftpl", {
     instance_id = each.key
-    hostname = each.key
+    hostname    = each.key
   })
 
   network_config = templatefile("${path.module}/cloud-init/network-data.yaml.tftpl", {

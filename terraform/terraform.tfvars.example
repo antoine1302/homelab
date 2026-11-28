@@ -1,0 +1,9 @@
+libvirt_uri         = "qemu:///system"
+# The Makefile passes ssh_public_key_path (the dedicated lab key created by
+# `make key`) on the command line, which overrides anything set in this file.
+
+# Resource budget for a 32 GB laptop (adjust to taste)
+gitlab_vcpus     = 4
+gitlab_memory_mb = 8192
+k3s_vcpus        = 2
+k3s_memory_mb    = 5120
