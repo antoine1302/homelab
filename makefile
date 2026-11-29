@@ -14,9 +14,10 @@ ANSIBLE_ARGS ?=
 SSH_OPTS := -i $(LAB_KEY) -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 
-.PHONY: key init fmt validate plan infra configure up monitoring ping ssh destroy clean rebuild
+.PHONY: key init fmt validate plan infra configure up monitoring ping ssh destroy clean rebuild status start stop force-stop
 
 # --- SSH key ---------------------------------------------------------------
+
 $(LAB_KEY):
 	mkdir -p $(dir $@)
 	test -f $@ || ssh-keygen -q -t ed25519 -N "" -f $@ -C homelab
@@ -87,3 +88,15 @@ clean:
 rebuild: 
 	$(MAKE) destroy
 	$(MAKE) up
+
+status: ## Show the state and IP of every lab VM
+	@bash bin/lab-vms status
+
+start: ## Start every lab VM
+	@bash bin/lab-vms start
+
+stop: ## Gracefully shut down every lab VM
+	@bash bin/lab-vms stop
+
+force-stop: ## Power off every lab VM immediately (nothing is deleted)
+	@bash bin/lab-vms force-stop
