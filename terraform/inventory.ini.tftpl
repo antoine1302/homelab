@@ -11,6 +11,7 @@ k3s-agent-02 ansible_host=${vms["k3s-agent-02"].ip}
 [all:vars]
 ansible_user=${admin_user}
 ansible_python_interpreter=/usr/bin/python3
+ansible_ssh_private_key_file='{{ inventory_dir }}/.secrets/homelab_ed25519'
 ansible_ssh_common_args='-o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
 gitlab_fqdn=${gitlab_fqdn}
 gitlab_ip=${vms["gitlab"].ip}
