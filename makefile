@@ -61,7 +61,7 @@ monitoring:
 
 ## Check that Ansible can reach every VM
 ping: 
-	cd ansible && ansible all -m ping
+	@cd ansible && ansible all -m ping -i inventory.ini
 
 # --- Everything --------------------------------------------------------------
 
