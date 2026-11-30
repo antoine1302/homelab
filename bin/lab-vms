@@ -75,7 +75,7 @@ cmd_stop() {
   local vm left deadline
   for vm in $(running_vms); do
     echo "shutting down   $vm"
-    "${VIRSH[@]}" shutdown "$vm" >/dev/n
+    "${VIRSH[@]}" shutdown "$vm" >/dev/null
   done
 
   deadline=$((SECONDS + STOP_TIMEOUT))
