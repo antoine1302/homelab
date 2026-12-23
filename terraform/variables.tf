@@ -41,7 +41,7 @@ variable "domain" {
 
 variable "gitlab_vcpus" {
   type    = number
-  default = 4
+  default = 8
 }
 
 variable "gitlab_memory_mb" {

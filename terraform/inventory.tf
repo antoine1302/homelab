@@ -3,11 +3,12 @@
 resource "local_file" "inventory" {
   filename = "${path.module}/../ansible/inventory.ini"
   content = templatefile("${path.module}/inventory.ini.tftpl", {
-    vms          = local.vms
-    admin_user   = var.admin_user
-    gitlab_fqdn  = local.gitlab_fqdn
-    grafana_fqdn = local.grafana_fqdn
-    network_cidr = var.network_cidr
+    vms                 = local.vms
+    admin_user          = var.admin_user
+    gitlab_fqdn         = local.gitlab_fqdn
+    grafana_fqdn        = local.grafana_fqdn
+    network_cidr        = var.network_cidr
+    ssh_public_key_path = var.ssh_public_key_path
   })
 
   depends_on = [libvirt_domain.vm]

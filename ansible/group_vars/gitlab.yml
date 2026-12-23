@@ -1,0 +1,9 @@
+---
+# GitLab needs swap for upgrade/migration memory spikes (not on k3s nodes).
+swap_size: 4G
+
+gitlab_puma_workers: 2
+gitlab_sidekiq_concurrency: 10
+
+# GitLab version override all group
+gitlab_version: "19.6.4-ce.0"   # e.g. 18.5.1-ce.0 ; empty = latest
