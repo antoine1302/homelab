@@ -1,0 +1,48 @@
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - jq
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Trust the homelab root CA
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/pki/ca.crt"
+    dest: "{{ lab_ca_path }}"
+    mode: "0644"
+  notify: Update CA certificates
+
+- name: Apply CA trust before anything else runs
+  ansible.builtin.meta: flush_handlers
+
+- name: Configure swap
+  when: swap_size is defined
+  block:
+    - name: Allocate swap file
+      ansible.builtin.command: "fallocate -l {{ swap_size }} /swapfile"
+      args:
+        creates: /swapfile
+      register: swapfile_created
+
+    - name: Restrict swap file permissions
+      ansible.builtin.file:
+        path: /swapfile
+        mode: "0600"
+
+    - name: Format swap file
+      ansible.builtin.command: mkswap /swapfile
+      when: swapfile_created is changed
+
+    - name: Persist swap in fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: "/swapfile none swap sw 0 0"
+        regexp: '^/swapfile\s'
+
+    - name: Enable swap
+      ansible.builtin.command: swapon /swapfile
+      when: swapfile_created is changed

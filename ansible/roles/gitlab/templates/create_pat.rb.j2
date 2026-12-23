@@ -1,0 +1,20 @@
+# Lab bootstrap: create an API token for root with a known value.
+# The PersonalAccessToken model changes between GitLab versions; if this fails
+# after an upgrade, create the token in the UI instead and put its value in
+# ansible/.secrets/gitlab_admin_token (scopes: api, create_runner).
+user = User.find_by_username('root')
+PersonalAccessToken.where(user_id: user.id, name: 'lab-ansible').destroy_all
+
+attrs = {
+  scopes: [:api, :create_runner],
+  name: 'lab-ansible',
+  expires_at: 30.days.from_now
+}
+if PersonalAccessToken.column_names.include?('organization_id')
+  attrs[:organization] = Organizations::Organization.first
+end
+
+token = user.personal_access_tokens.create!(attrs)
+token.set_token('{{ gitlab_admin_token }}')
+token.save!
+puts 'lab-ansible token created'

@@ -1,0 +1,30 @@
+---
+# Generated secrets live here (gitignored). Delete the directory to start fresh.
+secrets_dir: "{{ playbook_dir }}/.secrets"
+
+# Lab CA, installed on every VM by the common role
+lab_ca_path: /usr/local/share/ca-certificates/homelab-ca.crt
+
+# Generated once, then reused on every run (stored under secrets_dir)
+gitlab_root_password: "{{ lookup('ansible.builtin.password', secrets_dir ~ '/gitlab_root_password length=24 chars=ascii_letters,digits') }}"
+gitlab_admin_token: "{{ lookup('ansible.builtin.password', secrets_dir ~ '/gitlab_admin_token length=40 chars=ascii_letters,digits') }}"
+k3s_token: "{{ lookup('ansible.builtin.password', secrets_dir ~ '/k3s_token length=48 chars=ascii_letters,digits') }}"
+
+# k3s
+k3s_channel: stable
+k3s_version: "v1.37.4+k3s1"         # e.g. v1.33.5+k3s1 ; empty = latest of the channel
+
+# GitLab
+gitlab_version: "19.6.4-ce.0"       # e.g. 18.5.1-ce.0 ; empty = latest
+
+# Runner (Kubernetes executor)
+runner_namespace: gitlab-runner
+runner_release: gitlab-runner
+runner_concurrent: 4
+runner_chart_version: "" # empty = latest chart
+runner_tags: [k3s, lab]
+kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+# Monitoring (see roles/monitoring/defaults/main.yml for chart settings)
+grafana_admin_password: "{{ lookup('ansible.builtin.password', secrets_dir ~ '/grafana_admin_password length=20 chars=ascii_letters,digits') }}"
+

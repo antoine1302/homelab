@@ -1,0 +1,40 @@
+---
+- name: Wait for the VMs to be reachable and cloud-init to finish
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait for ssh
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+    
+    - name: Wait for cloud-init
+      ansible.builtin.raw: cloud-init status --wait
+      changed_when: false
+
+- name: Base configuration
+  hosts: all
+  become: true
+  roles:
+    - common
+
+- name: GitLab server (Omnibus, HTTPS)
+  hosts: gitlab
+  become: true
+  roles:
+    - gitlab
+
+- name: k3s server
+  hosts: k3s_server
+  become: true
+  roles:
+    - role: k3s
+      vars:
+        k3s_role: server
+
+- name: k3s agent
+  hosts: k3s_agent
+  become: true
+  roles:
+    - role: k3s
+      vars:
+        k3s_role: agent

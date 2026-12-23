@@ -1,0 +1,27 @@
+---
+- name: Download the k3s install script
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /usr/local/bin/k3s-install.sh
+    mode: "0755"
+
+- name: Install k3s server
+  ansible.builtin.command: /usr/local/bin/k3s-install.sh server --tls-san {{ k3s_server_ip }}
+  args:
+    creates: /etc/systemd/system/k3s.service
+  environment:
+    INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    K3S_TOKEN: "{{ k3s_token }}"
+  when: k3s_role == 'server'
+
+- name: Install k3s agent
+  ansible.builtin.command: /usr/local/bin/k3s-install.sh agent
+  args:
+    creates: /etc/systemd/system/k3s-agent.service
+  environment:
+    INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    K3S_URL: "https://{{ k3s_server_ip }}:6443"
+    K3S_TOKEN: "{{ k3s_token }}"
+  when: k3s_role == 'agent'
