@@ -1,0 +1,79 @@
+---
+- name: Generate a dedicated SSH key pair on the laptop
+  ansible.builtin.command:
+    argv:
+      - ssh-keygen
+      - -t
+      - ed25519
+      - -N
+      - ""
+      - -C
+      - "{{ gitlab_user.username }}@homelab"
+      - -f
+      - "{{ secrets_dir }}/gitlab_user_{{ gitlab_user.username }}_ed25519"
+    creates: "{{ secrets_dir }}/gitlab_user_{{ gitlab_user.username }}_ed25519"
+  delegate_to: localhost
+  become: false
+  
+- name: Manage the user {{ gitlab_user.username }}
+  no_log: true          # set to false temporarily to see errors
+  vars:
+    api: "https://{{ gitlab_fqdn }}/api/v4"
+    public_key: "{{ lookup('ansible.builtin.file', secrets_dir ~ '/gitlab_user_' ~ gitlab_user.username ~ '_ed25519.pub') }}"
+  module_defaults:
+    ansible.builtin.uri:
+      ca_path: "{{ lab_ca_path }}"
+      headers:
+        PRIVATE-TOKEN: "{{ gitlab_admin_token }}"
+  block:
+    - name: Look for the user
+      ansible.builtin.uri:
+        url: "{{ api }}/users?username={{ gitlab_user.username }}"
+      register: found
+
+    - name: Create the user
+      ansible.builtin.uri:
+        url: "{{ api }}/users"
+        method: POST
+        body_format: json
+        body:
+          username: "{{ gitlab_user.username }}"
+          name: "{{ gitlab_user.name }}"
+          email: "{{ gitlab_user.email }}"
+          password: "{{ lookup('ansible.builtin.password', secrets_dir ~ '/gitlab_user_' ~ gitlab_user.username ~ ' length=24 chars=ascii_letters,digits') }}"
+          skip_confirmation: true
+        status_code: 201
+      register: created
+      changed_when: true
+      when: found.json | length == 0
+
+    - name: Remember the user id
+      ansible.builtin.set_fact:
+        gitlab_user_id: "{{ found.json[0].id if found.json | length > 0 else created.json.id }}"
+
+    - name: Approve the account if it is pending
+      ansible.builtin.uri:
+        url: "{{ api }}/users/{{ gitlab_user_id }}/approve"
+        method: POST
+        status_code: [200, 201]
+      changed_when: true
+      when:
+        - found.json | length > 0
+        - found.json[0].state == 'blocked_pending_approval'
+
+    - name: List the user's SSH keys
+      ansible.builtin.uri:
+        url: "{{ api }}/users/{{ gitlab_user_id }}/keys"
+      register: keys
+
+    - name: Add the SSH key
+      ansible.builtin.uri:
+        url: "{{ api }}/users/{{ gitlab_user_id }}/keys"
+        method: POST
+        body_format: json
+        body:
+          title: homelab
+          key: "{{ public_key }}"
+        status_code: 201
+      changed_when: true
+      when: public_key.split()[1] not in (keys.json | map(attribute='key') | join(' '))

@@ -15,7 +15,7 @@ k3s_channel: stable
 k3s_version: "v1.37.4+k3s1"         # e.g. v1.33.5+k3s1 ; empty = latest of the channel
 
 # GitLab
-gitlab_version: "19.6.4-ce.0"       # e.g. 18.5.1-ce.0 ; empty = latest
+gitlab_version: ""       # e.g. 18.5.1-ce.0 ; empty = latest
 
 # Runner (Kubernetes executor)
 runner_namespace: gitlab-runner
