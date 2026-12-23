@@ -112,3 +112,13 @@
       ansible.builtin.file:
         path: /root/lab-create-pat.rb
         state: absent
+
+- name: Create the GitLab users
+  ansible.builtin.include_tasks:
+    file: user.yml
+    apply:
+      tags: [gitlab_users]
+  loop: "{{ gitlab_users }}"
+  loop_control:
+    loop_var: gitlab_user
+  tags: [gitlab_users]

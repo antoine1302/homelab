@@ -7,3 +7,18 @@ gitlab_sidekiq_concurrency: 10
 
 # GitLab version override all group
 gitlab_version: "19.6.4-ce.0"   # e.g. 18.5.1-ce.0 ; empty = latest
+
+# ansible/group_vars/gitlab.yml
+gitlab_users:
+  - username: devops01
+    name: DevOps User 01
+    email: devops01@homelab.test
+    ssh_key_file: ~/.ssh/id_ed25519.pub   # your public key, on the laptop
+  - username: devops02
+    name: DevOps User 02
+    email: devops02@homelab.test
+    ssh_key_file: ~/.ssh/id_ed25519.pub   # your public key, on the laptop
+  - username: devops03
+    name: DevOps User 03
+    email: devops03@homelab.test
+    ssh_key_file: ~/.ssh/id_ed25519.pub   # your public key, on the laptop
