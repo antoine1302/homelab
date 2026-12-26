@@ -44,3 +44,10 @@
   become: true
   roles:
     - gitlab_runner
+
+- name: Host metrics on the GitLab VM
+  hosts: gitlab
+  become: true
+  tags: [monitoring]
+  roles:
+    - node_exporter
