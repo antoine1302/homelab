@@ -1,0 +1,124 @@
+---
+# Runs on the k3s server VM, so the laptop needs no helm, kubectl or kubeconfig.
+- name: Install Python Kubernetes client
+  ansible.builtin.apt:
+    name:
+      - python3-kubernetes
+      - python3-yaml
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Download the helm 3 installer
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+    dest: /usr/local/bin/get-helm-3.sh
+    mode: "0755"
+
+- name: Install helm
+  ansible.builtin.command: /usr/local/bin/get-helm-3.sh
+  args:
+    creates: /usr/local/bin/helm
+  environment:
+    USE_SUDO: "false"
+    HELM_INSTALL_DIR: /usr/local/bin
+
+- name: Wait until every node has joined and is Ready
+  ansible.builtin.shell: |
+    test "$(k3s kubectl get nodes --no-headers | grep -c ' Ready')" -ge {{ groups['k3s_server'] | length + groups['k3s_agent'] | length }}
+  register: nodes_ready
+  until: nodes_ready.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+
+# --- Runner registration -----------------------------------------------------
+# The authentication token (glrt-...) is only returned when the runner is
+# created, so it is saved on the control machine and reused on later runs.
+- name: Look for a previously created runner token
+  ansible.builtin.stat:
+    path: "{{ secrets_dir }}/runner_token"
+  delegate_to: localhost
+  become: false
+  register: runner_token_file
+
+- name: Create the instance runner through the GitLab API
+  ansible.builtin.uri:
+    url: "https://{{ gitlab_fqdn }}/api/v4/user/runners"
+    method: POST
+    ca_path: "{{ lab_ca_path }}"
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_admin_token }}"
+    body_format: json
+    body:
+      runner_type: instance_type
+      description: k3s-lab
+      tag_list: "{{ runner_tags }}"
+      run_untagged: true
+    status_code: 201
+  register: runner_created
+  no_log: true
+  when: not runner_token_file.stat.exists
+
+- name: Save the runner token on the control machine
+  ansible.builtin.copy:
+    content: "{{ runner_created.json.token }}"
+    dest: "{{ secrets_dir }}/runner_token"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+  no_log: true
+  when: not runner_token_file.stat.exists
+
+# --- Kubernetes objects --------------------------------------------------------
+- name: Create the runner namespace
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig }}"
+    api_version: v1
+    kind: Namespace
+    name: "{{ runner_namespace }}"
+    state: present
+
+- name: Give the runner the lab CA (secret key must be <hostname>.crt)
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: gitlab-ca
+        namespace: "{{ runner_namespace }}"
+      type: Opaque
+      stringData: >-
+        {{ {gitlab_fqdn ~ '.crt': lookup('ansible.builtin.file', playbook_dir ~ '/pki/ca.crt')} }}
+
+- name: Add the GitLab helm repository
+  kubernetes.core.helm_repository:
+    name: gitlab
+    repo_url: https://charts.gitlab.io
+
+- name: Install or upgrade the GitLab Runner chart
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig }}"
+    binary_path: /usr/local/bin/helm
+    name: "{{ runner_release }}"
+    chart_ref: gitlab/gitlab-runner
+    chart_version: "{{ runner_chart_version | default(omit, true) }}"
+    release_namespace: "{{ runner_namespace }}"
+    update_repo_cache: true
+    wait: true
+    release_values:
+      gitlabUrl: "https://{{ gitlab_fqdn }}"
+      runnerToken: "{{ lookup('ansible.builtin.file', secrets_dir ~ '/runner_token') }}"
+      certsSecretName: gitlab-ca
+      concurrent: "{{ runner_concurrent }}"
+      rbac:
+        create: true
+      runners:
+        config: |
+          [[runners]]
+            request_concurrency = 2
+            [runners.kubernetes]
+              image = "ubuntu:26.04"
+  no_log: true

@@ -38,3 +38,9 @@
     - role: k3s
       vars:
         k3s_role: agent
+
+- name: GitLab Runner on k3s (Kubernetes executor)
+  hosts: k3s_server
+  become: true
+  roles:
+    - gitlab_runner
