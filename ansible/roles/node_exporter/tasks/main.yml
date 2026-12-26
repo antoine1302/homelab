@@ -1,0 +1,16 @@
+---
+# Host metrics for the GitLab VM. The k3s nodes do not need this: the
+# node-exporter DaemonSet from kube-prometheus-stack already covers them (and
+# would clash on port 9100).
+- name: Install node_exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable and start node_exporter
+  ansible.builtin.service:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true
