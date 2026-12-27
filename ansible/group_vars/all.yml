@@ -28,3 +28,5 @@ kubeconfig: /etc/rancher/k3s/k3s.yaml
 # Monitoring (see roles/monitoring/defaults/main.yml for chart settings)
 grafana_admin_password: "{{ lookup('ansible.builtin.password', secrets_dir ~ '/grafana_admin_password length=20 chars=ascii_letters,digits') }}"
 
+# Loki
+loki_chart_version: "22.8.0"
