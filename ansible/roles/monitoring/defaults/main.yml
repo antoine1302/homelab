@@ -1,0 +1,24 @@
+---
+monitoring_namespace: monitoring
+
+# kube-prometheus-stack (Prometheus, Grafana, kube-state-metrics, node-exporter)
+kps_chart_version: ""          # empty = latest
+prometheus_retention: 7d
+prometheus_retention_size: 8GB
+prometheus_storage_size: 10Gi
+
+# Loki (single binary, filesystem storage) + Alloy (log collector DaemonSet)
+# The Loki chart moved to the grafana-community repo and renamed the
+# single-binary mode from "SingleBinary" to "Monolithic". If the install
+# fails on your chart version, try the old combination:
+#   loki_repo_name: grafana
+#   loki_repo_url: https://grafana.github.io/helm-charts
+#   loki_deployment_mode: SingleBinary
+loki_repo_name: grafana-community
+loki_repo_url: https://grafana-community.github.io/helm-charts
+loki_chart_version: ""
+loki_deployment_mode: Monolithic
+loki_retention: 168h
+loki_storage_size: 10Gi
+
+alloy_chart_version: ""

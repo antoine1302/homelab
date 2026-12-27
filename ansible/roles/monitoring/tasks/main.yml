@@ -1,0 +1,256 @@
+---
+# Runs on the k3s server VM. helm and the Python Kubernetes client are
+# installed by the gitlab_runner role, so run the full playbook once first.
+- name: Create the monitoring namespace
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig }}"
+    api_version: v1
+    kind: Namespace
+    name: "{{ monitoring_namespace }}"
+    state: present
+
+- name: Store the lab CA for Prometheus (it scrapes GitLab over HTTPS)
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: gitlab-ca
+        namespace: "{{ monitoring_namespace }}"
+      type: Opaque
+      stringData:
+        ca.crt: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/pki/ca.crt') }}"
+
+- name: Store the Grafana TLS certificate (signed by the lab CA)
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: grafana-tls
+        namespace: "{{ monitoring_namespace }}"
+      type: kubernetes.io/tls
+      stringData:
+        tls.crt: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/pki/grafana.crt') }}"
+        tls.key: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/pki/grafana.key') }}"
+  no_log: true
+
+- name: Store the Grafana admin credentials
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: grafana-admin
+        namespace: "{{ monitoring_namespace }}"
+      type: Opaque
+      stringData:
+        admin-user: admin
+        admin-password: "{{ grafana_admin_password }}"
+  no_log: true
+
+- name: Add the Helm repositories
+  kubernetes.core.helm_repository:
+    binary_path: /usr/local/bin/helm
+    name: "{{ item.name }}"
+    repo_url: "{{ item.url }}"
+  loop:
+    - { name: prometheus-community, url: "https://prometheus-community.github.io/helm-charts" }
+    - { name: grafana, url: "https://grafana.github.io/helm-charts" }
+    - { name: "{{ loki_repo_name }}", url: "{{ loki_repo_url }}" }
+
+# --- Metrics: Prometheus + Grafana ------------------------------------------
+- name: Install kube-prometheus-stack
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig }}"
+    binary_path: /usr/local/bin/helm
+    name: kube-prometheus-stack
+    chart_ref: prometheus-community/kube-prometheus-stack
+    chart_version: "{{ kps_chart_version | default(omit, true) }}"
+    release_namespace: "{{ monitoring_namespace }}"
+    update_repo_cache: true
+    wait: true
+    timeout: 10m
+    release_values:
+      # k3s runs scheduler, controller-manager, proxy and etcd inside the k3s
+      # process, so the usual scrape targets do not exist: turn them (and their
+      # alert rules) off, otherwise they show up as permanently down.
+      defaultRules:
+        rules:
+          etcd: false
+          kubeControllerManager: false
+          kubeProxy: false
+          kubeSchedulerAlerting: false
+          kubeSchedulerRecording: false
+      kubeEtcd: { enabled: false }
+      kubeControllerManager: { enabled: false }
+      kubeScheduler: { enabled: false }
+      kubeProxy: { enabled: false }
+      alertmanager:
+        enabled: false
+      prometheus:
+        prometheusSpec:
+          retention: "{{ prometheus_retention }}"
+          retentionSize: "{{ prometheus_retention_size }}"
+          serviceMonitorSelectorNilUsesHelmValues: false
+          podMonitorSelectorNilUsesHelmValues: false
+          secrets:
+            - gitlab-ca          # mounted at /etc/prometheus/secrets/gitlab-ca/
+          resources:
+            requests: { cpu: 100m, memory: 400Mi }
+            limits: { memory: 1Gi }
+          storageSpec:
+            volumeClaimTemplate:
+              spec:
+                storageClassName: local-path
+                accessModes: [ReadWriteOnce]
+                resources:
+                  requests:
+                    storage: "{{ prometheus_storage_size }}"
+          additionalScrapeConfigs:
+            # node_exporter installed with apt on the GitLab VM. Using the job
+            # name "node-exporter" makes the built-in node dashboards pick it up.
+            - job_name: node-exporter
+              static_configs:
+                - targets: ["{{ gitlab_ip }}:9100"]
+                  labels:
+                    instance: gitlab
+            # GitLab's own application metrics (allowed by monitoring_whitelist)
+            - job_name: gitlab-rails
+              metrics_path: /-/metrics
+              scheme: https
+              tls_config:
+                ca_file: /etc/prometheus/secrets/gitlab-ca/ca.crt
+                server_name: "{{ gitlab_fqdn }}"
+              static_configs:
+                - targets: ["{{ gitlab_ip }}:443"]
+                  labels:
+                    instance: gitlab
+      grafana:
+        admin:
+          existingSecret: grafana-admin
+          userKey: admin-user
+          passwordKey: admin-password
+        persistence:
+          enabled: true
+          type: pvc
+          storageClassName: local-path
+          size: 2Gi
+        resources:
+          requests: { cpu: 50m, memory: 128Mi }
+          limits: { memory: 384Mi }
+        ingress:
+          enabled: true
+          ingressClassName: traefik
+          path: /
+          hosts:
+            - "{{ grafana_fqdn }}"
+          tls:
+            - secretName: grafana-tls
+              hosts:
+                - "{{ grafana_fqdn }}"
+        additionalDataSources:
+          - name: Loki
+            type: loki
+            access: proxy
+            url: "http://loki.{{ monitoring_namespace }}.svc.cluster.local:3100"
+
+# --- Logs: Loki (single binary, filesystem) ------------------------------------
+- name: Install Loki
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig }}"
+    binary_path: /usr/local/bin/helm
+    name: loki
+    chart_ref: "{{ loki_repo_name }}/loki"
+    chart_version: "{{ loki_chart_version | default(omit, true) }}"
+    release_namespace: "{{ monitoring_namespace }}"
+    update_repo_cache: true
+    wait: true
+    timeout: 10m
+    release_values:
+      deploymentMode: "{{ loki_deployment_mode }}"
+      loki:
+        auth_enabled: false
+        commonConfig:
+          replication_factor: 1
+        storage:
+          type: filesystem
+        schemaConfig:
+          configs:
+            - from: "2024-04-01"
+              store: tsdb
+              object_store: filesystem
+              schema: v13
+              index:
+                prefix: loki_index_
+                period: 24h
+        limits_config:
+          allow_structured_metadata: true
+          volume_enabled: true
+          retention_period: "{{ loki_retention }}"
+        compactor:
+          retention_enabled: true
+          delete_request_store: filesystem
+      singleBinary:
+        replicas: 1
+        persistence:
+          enabled: true
+          storageClass: local-path
+          size: "{{ loki_storage_size }}"
+        resources:
+          requests: { cpu: 100m, memory: 256Mi }
+          limits: { memory: 768Mi }
+      # Not needed for a single node, and the memcached caches eat RAM
+      chunksCache: { enabled: false }
+      resultsCache: { enabled: false }
+      gateway: { enabled: false }
+      lokiCanary: { enabled: false }
+      test: { enabled: false }
+      backend: { replicas: 0 }
+      read: { replicas: 0 }
+      write: { replicas: 0 }
+      ingester: { replicas: 0 }
+      querier: { replicas: 0 }
+      queryFrontend: { replicas: 0 }
+      queryScheduler: { replicas: 0 }
+      distributor: { replicas: 0 }
+      compactor: { replicas: 0 }
+      indexGateway: { replicas: 0 }
+      bloomPlanner: { replicas: 0 }
+      bloomBuilder: { replicas: 0 }
+      bloomGateway: { replicas: 0 }
+
+# --- Log collection: Alloy DaemonSet ---------------------------------------------
+- name: Install Alloy (ships all pod logs to Loki)
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig }}"
+    binary_path: /usr/local/bin/helm
+    name: alloy
+    chart_ref: grafana/alloy
+    chart_version: "{{ alloy_chart_version | default(omit, true) }}"
+    release_namespace: "{{ monitoring_namespace }}"
+    update_repo_cache: true
+    wait: true
+    timeout: 10m
+    release_values:
+      controller:
+        type: daemonset
+      alloy:
+        configMap:
+          content: "{{ lookup('ansible.builtin.template', 'alloy-config.alloy.j2') }}"
+        resources:
+          requests: { cpu: 50m, memory: 96Mi }
+          limits: { memory: 256Mi }
+
+- name: Show how to reach Grafana
+  ansible.builtin.debug:
+    msg:
+      - "Grafana: https://{{ grafana_fqdn }}  (add '{{ ansible_host }} {{ grafana_fqdn }}' to /etc/hosts on your laptop)"
+      - "User: admin"
+      - "Password file: {{ secrets_dir }}/grafana_admin_password"

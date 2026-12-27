@@ -51,3 +51,23 @@
   tags: [monitoring]
   roles:
     - node_exporter
+
+- name: Monitoring on k3s (Prometheus, Grafana, Loki, Alloy)
+  hosts: k3s_server
+  become: true
+  tags: [monitoring]
+  roles:
+    - monitoring
+
+- name: Summary
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Show how to log in
+      ansible.builtin.debug:
+        msg:
+          - "GitLab:  https://{{ hostvars[groups['gitlab'][0]].gitlab_fqdn }}"
+          - "User:    root"
+          - "Password file: {{ playbook_dir }}/.secrets/gitlab_root_password"
+          - "Runner:  instance runner tagged {{ runner_tags | join(', ') }} (Kubernetes executor)"
